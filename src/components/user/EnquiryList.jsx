@@ -1,13 +1,34 @@
 import { useState } from 'react';
-import { deleteEnquiry, openEnquiryDocument } from '../../lib/data';
+import { deleteEnquiry, deleteMany, openEnquiryDocument } from '../../lib/data';
 import { inr } from '../../utils/formatters';
 import { Empty } from '../common/Empty';
+import { ListSearch, useListSearch } from '../common/ListSearch';
 
 export function EnquiryList({ list, db, empty, canDelete = false, refreshDb, toast }) {
   const [openingId, setOpeningId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [deletingAll, setDeletingAll] = useState(false);
   const [error, setError] = useState('');
-  if (!list.length) return <Empty>{empty}</Empty>;
+  const search = useListSearch(list, (enquiry) => {
+    const plan = db.plans.find((item) => item.id === enquiry.planId);
+    const bank = db.banks.find((item) => item.id === enquiry.bankId);
+    return [
+      enquiry.name,
+      enquiry.phone,
+      enquiry.amount,
+      enquiry.date,
+      plan?.name,
+      bank?.name,
+    ].join(' ');
+  });
+  if (!list.length) {
+    return (
+      <div className="stack">
+        {error && <p className="err" role="alert">{error}</p>}
+        <Empty>{empty}</Empty>
+      </div>
+    );
+  }
 
   const openDocument = async (enquiry) => {
     setOpeningId(enquiry.id);
@@ -43,10 +64,59 @@ export function EnquiryList({ list, db, empty, canDelete = false, refreshDb, toa
     }
   };
 
+  const removeAllEnquiries = async () => {
+    if (!window.confirm(
+      `Permanently delete all ${list.length} enquiries in this list, including items hidden by search, and their uploaded identity documents? This cannot be undone.`
+    )) return;
+    setDeletingAll(true);
+    setError('');
+    try {
+      const result = await deleteMany(list, deleteEnquiry);
+      let refreshError = '';
+      if (result.deleted) {
+        try {
+          await refreshDb();
+        } catch (loadError) {
+          refreshError = ` The list could not be refreshed: ${loadError.message}`;
+        }
+      }
+
+      if (result.failures.length || refreshError) {
+        const failureMessage = result.failures.length
+          ? ` ${result.failures.length} failed. First error: ${result.failures[0]}`
+          : '';
+        setError(`Deleted ${result.deleted} of ${list.length} enquiries.${failureMessage}${refreshError}`);
+      } else {
+        toast(`${result.deleted} enquiries and documents deleted`);
+      }
+    } catch (deleteError) {
+      setError(`Could not delete enquiries: ${deleteError.message}`);
+    } finally {
+      setDeletingAll(false);
+    }
+  };
+
   return (
     <div className="stack">
       {error && <p className="err" role="alert">{error}</p>}
-      {list.map((enquiry) => {
+      <ListSearch
+        label="Search enquiries"
+        placeholder="Name, phone, bank or plan"
+        search={search}
+      />
+      {canDelete && (
+        <div>
+          <button
+            type="button"
+            className="btn bad"
+            disabled={deletingAll || Boolean(deletingId) || Boolean(openingId)}
+            onClick={removeAllEnquiries}
+          >
+            {deletingAll ? 'Deleting all…' : 'Clear all'}
+          </button>
+        </div>
+      )}
+      {search.filteredItems.length ? search.filteredItems.map((enquiry) => {
         const plan = db.plans.find((item) => item.id === enquiry.planId);
         const bank = db.banks.find((item) => item.id === enquiry.bankId);
         return (
@@ -61,7 +131,7 @@ export function EnquiryList({ list, db, empty, canDelete = false, refreshDb, toa
               <button
                 type="button"
                 className="btn ghost"
-                disabled={openingId === enquiry.id || deletingId === enquiry.id}
+                disabled={deletingAll || openingId === enquiry.id || deletingId === enquiry.id}
                 onClick={() => openDocument(enquiry)}
               >
                 {openingId === enquiry.id ? 'Opening…' : 'View identity document'}
@@ -70,7 +140,7 @@ export function EnquiryList({ list, db, empty, canDelete = false, refreshDb, toa
                 <button
                   type="button"
                   className="btn bad"
-                  disabled={Boolean(deletingId) || openingId === enquiry.id}
+                  disabled={deletingAll || Boolean(deletingId) || openingId === enquiry.id}
                   onClick={() => removeEnquiry(enquiry)}
                 >
                   {deletingId === enquiry.id ? 'Deleting…' : 'Delete enquiry'}
@@ -79,7 +149,7 @@ export function EnquiryList({ list, db, empty, canDelete = false, refreshDb, toa
             </div>
           </div>
         );
-      })}
+      }) : <Empty>No matching enquiries. Use Clear search to show every enquiry.</Empty>}
     </div>
   );
 }

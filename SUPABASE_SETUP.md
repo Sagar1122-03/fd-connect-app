@@ -13,8 +13,13 @@ service-role key in a `VITE_*` variable or browser code.
    security policies, configure the private `aadhaar-cards` storage bucket,
    grant the bank-management function only the table permissions it needs, and
    add admin approval for bank-submitted FD plans and allow users or their
-   bank to delete enquiries along with their uploaded document. Existing plans
-   remain approved; new plans stay hidden from users until approved.
+   bank to delete enquiries along with their uploaded document. The latest
+   migration grants banks and admins their allowed ad-request deletion
+   permissions, and admins permission to delete enquiries and identity
+   documents for the app's confirmed bulk-delete actions. FD plan deletion is
+   covered by the FD-plan workflow migration.
+   Existing plans remain approved; new plans stay hidden from users until
+   approved.
 4. In Supabase Auth, enable email/password and Google providers. Configure the
    Google OAuth credentials and add the local and deployed app URLs to the
    allowed redirect URLs. Enquiries collect a contact number without SMS

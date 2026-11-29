@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createEnquiry } from '../../lib/data';
 import { inr } from '../../utils/formatters';
 import { Empty } from '../common/Empty';
+import { ListSearch, useListSearch } from '../common/ListSearch';
 import { Shell } from '../common/Shell';
 import { EnquiryForm } from './EnquiryForm';
 import { EnquiryList } from './EnquiryList';
@@ -12,6 +13,15 @@ export function UserDashboard({ db, refreshDb, sess, toast }) {
   const plans = db.plans.filter((plan) => plan.status === 'approved');
   const ads = db.adReq.filter((ad) => ad.status === 'approved');
   const mine = db.enq.filter((enquiry) => enquiry.userId === sess.userId);
+  const planSearch = useListSearch(plans, (plan) => {
+    const bank = db.banks.find((item) => item.id === plan.bankId);
+    return [plan.name, bank?.name, plan.rate, plan.tenure, plan.min].join(' ');
+  }, { live: true });
+  const adSearch = useListSearch(ads, (ad) => {
+    const bank = db.banks.find((item) => item.id === ad.bankId);
+    const plan = plans.find((item) => item.id === ad.planId);
+    return [ad.headline, ad.message, bank?.name, plan?.name].join(' ');
+  }, { live: true });
 
   const send = async (form) => {
     const bank = db.banks.find((item) => item.id === pick.bankId);
@@ -37,7 +47,18 @@ export function UserDashboard({ db, refreshDb, sess, toast }) {
         <>
           <h2>FD plans</h2>
           <div>
-            {ads.map((ad) => {
+            {ads.length > 0 && (
+              <>
+                <h3>Featured offers</h3>
+                <ListSearch
+                  label="Search featured offers"
+                  placeholder="Offer, bank or plan"
+                  search={adSearch}
+                  showClearSearch={false}
+                />
+              </>
+            )}
+            {adSearch.filteredItems.map((ad) => {
               const bank = db.banks.find((item) => item.id === ad.bankId);
               const plan = plans.find((item) => item.id === ad.planId);
               return (
@@ -85,8 +106,20 @@ export function UserDashboard({ db, refreshDb, sess, toast }) {
                 </article>
               );
             })}
+            {ads.length > 0 && !adSearch.filteredItems.length && (
+              <Empty>No matching featured offers. Change or erase the search text.</Empty>
+            )}
+            <h3>Available FD plans</h3>
+            {plans.length > 0 && (
+              <ListSearch
+                label="Search FD plans"
+                placeholder="Plan, bank or interest rate"
+                search={planSearch}
+                showClearSearch={false}
+              />
+            )}
             <div className="grid">
-              {plans.map((plan) => {
+              {planSearch.filteredItems.map((plan) => {
                 const bank = db.banks.find((item) => item.id === plan.bankId);
                 return (
                   <div className="card stack" key={plan.id}>
@@ -103,7 +136,11 @@ export function UserDashboard({ db, refreshDb, sess, toast }) {
                 );
               })}
             </div>
-            {!plans.length && <Empty>No approved FD plans yet.</Empty>}
+            {!plans.length
+              ? <Empty>No approved FD plans yet.</Empty>
+              : !planSearch.filteredItems.length && (
+                <Empty>No matching FD plans. Change or erase the search text.</Empty>
+              )}
           </div>
         </>
       ) : (

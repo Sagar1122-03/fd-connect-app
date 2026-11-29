@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { deleteBank, registerBank, setAdStatus, setPlanStatus } from '../../lib/data';
+import { deleteAdRequest, deleteBank, deleteMany, deletePlan, registerBank, setAdStatus, setPlanStatus } from '../../lib/data';
 import { inr } from '../../utils/formatters';
 import { Empty } from '../common/Empty';
 import { Field } from '../common/Field';
+import { ListSearch, useListSearch } from '../common/ListSearch';
 import { Shell } from '../common/Shell';
 import { StatusTag } from '../common/StatusTag';
 import { EnquiryList } from '../user/EnquiryList';
@@ -11,6 +12,60 @@ export function AdminDashboard({ db, refreshDb, toast }) {
   const [tab, setTab] = useState('banks');
   const [b, setB] = useState({ name: '', code: '', email: '', pass: '' });
   const [busy, setBusy] = useState(false);
+  const [deletingAllBanks, setDeletingAllBanks] = useState(false);
+  const [deletingAllAds, setDeletingAllAds] = useState(false);
+  const [deletingAllPlans, setDeletingAllPlans] = useState(false);
+  const [bankDeleteError, setBankDeleteError] = useState('');
+  const [adDeleteError, setAdDeleteError] = useState('');
+  const [planDeleteError, setPlanDeleteError] = useState('');
+  const bankSearch = useListSearch(db.banks, (bank) => [bank.name, bank.code, bank.email].join(' '));
+  const planSearch = useListSearch(db.plans, (plan) => [
+    plan.name,
+    plan.rate,
+    plan.tenure,
+    plan.min,
+    plan.status,
+    db.banks.find((bank) => bank.id === plan.bankId)?.name,
+  ].join(' '));
+  const adSearch = useListSearch(db.adReq, (request) => [
+    request.headline,
+    request.message,
+    request.budget,
+    request.days,
+    request.status,
+    db.banks.find((bank) => bank.id === request.bankId)?.name,
+    db.plans.find((plan) => plan.id === request.planId)?.name,
+  ].join(' '));
+
+  const clearAllItems = async (items, deleteItem, label, setDeleting, setDeleteError, confirmation) => {
+    if (!window.confirm(confirmation)) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const result = await deleteMany(items, deleteItem);
+      let refreshError = '';
+      if (result.deleted) {
+        try {
+          await refreshDb();
+        } catch (error) {
+          refreshError = ` The list could not be refreshed: ${error.message}`;
+        }
+      }
+
+      if (result.failures.length || refreshError) {
+        const failureMessage = result.failures.length
+          ? ` ${result.failures.length} failed. First error: ${result.failures[0]}`
+          : '';
+        setDeleteError(`Deleted ${result.deleted} ${label}.${failureMessage}${refreshError}`);
+      } else {
+        toast(`${result.deleted} ${label} deleted`);
+      }
+    } catch (error) {
+      setDeleteError(`Could not delete ${label}: ${error.message}`);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const add = async (event) => {
     event.preventDefault();
@@ -102,20 +157,54 @@ export function AdminDashboard({ db, refreshDb, toast }) {
 
           <h2>Registered banks</h2>
           {db.banks.length ? (
-            <div className="grid">
-              {db.banks.map((bank) => (
-                <div className="card stack" key={bank.id}>
-                  <div>
-                    <h3>{bank.name}</h3>
-                    <span className="mut">{bank.code} · {bank.email}</span>
+            <>
+              <ListSearch
+                label="Search banks"
+                placeholder="Bank name, code or email"
+                search={bankSearch}
+              />
+              <div className="grid">
+                {bankSearch.filteredItems.map((bank) => (
+                  <div className="card stack" key={bank.id}>
+                    <div>
+                      <h3>{bank.name}</h3>
+                      <span className="mut">{bank.code} · {bank.email}</span>
+                    </div>
+                    <div className="mut">
+                      {db.plans.filter((plan) => plan.bankId === bank.id).length} FD plans
+                    </div>
+                    <button
+                      className="btn bad"
+                      disabled={deletingAllBanks}
+                      onClick={() => remove(bank)}
+                    >
+                      Delete bank
+                    </button>
                   </div>
-                  <div className="mut">
-                    {db.plans.filter((plan) => plan.bankId === bank.id).length} FD plans
-                  </div>
-                  <button className="btn bad" onClick={() => remove(bank)}>Delete bank</button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <div className="row" style={{ justifyContent: 'flex-start' }}>
+                <button
+                  type="button"
+                  className="btn bad"
+                  disabled={deletingAllBanks || busy}
+                  onClick={() => clearAllItems(
+                    db.banks,
+                    (bank) => deleteBank(bank.id),
+                    'banks',
+                    setDeletingAllBanks,
+                    setBankDeleteError,
+                    `Permanently delete all ${db.banks.length} banks, including items hidden by search, their bank accounts, FD plans, ad requests, enquiries, and uploaded identity documents? This cannot be undone.`
+                  )}
+                >
+                  {deletingAllBanks ? 'Deleting all…' : 'Clear all'}
+                </button>
+              </div>
+              {bankDeleteError && <p className="err" role="alert">{bankDeleteError}</p>}
+              {!bankSearch.filteredItems.length && (
+                <Empty>No matching banks. Use Clear search to show every bank.</Empty>
+              )}
+            </>
           ) : <Empty>No banks registered.</Empty>}
         </>
       )}
@@ -124,28 +213,56 @@ export function AdminDashboard({ db, refreshDb, toast }) {
         <>
           <h2>FD plan submissions</h2>
           {db.plans.length ? (
-            <div className="stack">
-              {db.plans.map((plan) => {
-                const bank = db.banks.find((item) => item.id === plan.bankId);
-                return (
-                  <div className="card stack" key={plan.id}>
-                    <div className="row">
-                      <h3>{plan.name}</h3>
-                      <StatusTag s={plan.status} />
-                    </div>
-                    <div className="mut">
-                      {bank ? bank.name : 'Bank'} · {plan.rate}% p.a. · {plan.tenure} months · minimum {inr(plan.min)}
-                    </div>
-                    {plan.status === 'pending' && (
-                      <div className="row" style={{ justifyContent: 'flex-start' }}>
-                        <button className="btn" onClick={() => decidePlan(plan, 'approved')}>Approve</button>
-                        <button className="btn bad" onClick={() => decidePlan(plan, 'rejected')}>Reject</button>
+            <>
+              <ListSearch
+                label="Search FD plan requests"
+                placeholder="Plan, bank or status"
+                search={planSearch}
+              />
+              <div className="stack">
+                {planSearch.filteredItems.map((plan) => {
+                  const bank = db.banks.find((item) => item.id === plan.bankId);
+                  return (
+                    <div className="card stack" key={plan.id}>
+                      <div className="row">
+                        <h3>{plan.name}</h3>
+                        <StatusTag s={plan.status} />
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                      <div className="mut">
+                        {bank ? bank.name : 'Bank'} · {plan.rate}% p.a. · {plan.tenure} months · minimum {inr(plan.min)}
+                      </div>
+                      {plan.status === 'pending' && (
+                        <div className="row" style={{ justifyContent: 'flex-start' }}>
+                          <button className="btn" disabled={deletingAllPlans} onClick={() => decidePlan(plan, 'approved')}>Approve</button>
+                          <button className="btn bad" disabled={deletingAllPlans} onClick={() => decidePlan(plan, 'rejected')}>Reject</button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="row" style={{ justifyContent: 'flex-start' }}>
+                <button
+                  type="button"
+                  className="btn bad"
+                  disabled={deletingAllPlans}
+                  onClick={() => clearAllItems(
+                    db.plans,
+                    (plan) => deletePlan(plan.id),
+                    'FD plans',
+                    setDeletingAllPlans,
+                    setPlanDeleteError,
+                    `Permanently delete all ${db.plans.length} FD plans, including items hidden by search? Any ad requests linked to these plans will also be deleted. Enquiries will remain but lose their plan link. This cannot be undone.`
+                  )}
+                >
+                  {deletingAllPlans ? 'Deleting all…' : 'Clear all'}
+                </button>
+              </div>
+              {planDeleteError && <p className="err" role="alert">{planDeleteError}</p>}
+              {!planSearch.filteredItems.length && (
+                <Empty>No matching FD plans. Use Clear search to show every plan.</Empty>
+              )}
+            </>
           ) : <Empty>No FD plan requests yet.</Empty>}
         </>
       )}
@@ -154,36 +271,64 @@ export function AdminDashboard({ db, refreshDb, toast }) {
         <>
           <h2>Ad requests from banks</h2>
           {db.adReq.length ? (
-            <div className="stack">
-              {db.adReq.map((request) => {
-                const bank = db.banks.find((item) => item.id === request.bankId);
-                const plan = db.plans.find((item) => item.id === request.planId);
-                return (
-                  <div className="card stack" key={request.id}>
-                    <div className="row">
-                      <h3>{request.headline}</h3>
-                      <StatusTag s={request.status} />
-                    </div>
-                    <div className="mut">
-                      {bank ? bank.name : 'Bank'} · {plan ? plan.name : 'Plan'} · {inr(request.budget)} ·{' '}
-                      {request.days} days · {request.date}
-                    </div>
-                    <div>{request.message}</div>
-                    {request.status === 'pending' && (
-                      <div className="row" style={{ justifyContent: 'flex-start' }}>
-                        <button className="btn" onClick={() => decide(request, 'approved')}>
-                          Approve and publish
-                        </button>
-                        <button className="btn bad" onClick={() => decide(request, 'rejected')}>Reject</button>
+            <>
+              <ListSearch
+                label="Search ad requests"
+                placeholder="Headline, bank, plan or status"
+                search={adSearch}
+              />
+              <div className="stack">
+                {adSearch.filteredItems.map((request) => {
+                  const bank = db.banks.find((item) => item.id === request.bankId);
+                  const plan = db.plans.find((item) => item.id === request.planId);
+                  return (
+                    <div className="card stack" key={request.id}>
+                      <div className="row">
+                        <h3>{request.headline}</h3>
+                        <StatusTag s={request.status} />
                       </div>
-                    )}
-                    {request.status === 'approved' && (
-                      <button className="btn bad" onClick={() => decide(request, 'rejected')}>Take ad down</button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                      <div className="mut">
+                        {bank ? bank.name : 'Bank'} · {plan ? plan.name : 'Plan'} · {inr(request.budget)} ·{' '}
+                        {request.days} days · {request.date}
+                      </div>
+                      <div>{request.message}</div>
+                      {request.status === 'pending' && (
+                        <div className="row" style={{ justifyContent: 'flex-start' }}>
+                          <button className="btn" disabled={deletingAllAds} onClick={() => decide(request, 'approved')}>
+                            Approve and publish
+                          </button>
+                          <button className="btn bad" disabled={deletingAllAds} onClick={() => decide(request, 'rejected')}>Reject</button>
+                        </div>
+                      )}
+                      {request.status === 'approved' && (
+                        <button className="btn bad" disabled={deletingAllAds} onClick={() => decide(request, 'rejected')}>Take ad down</button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="row" style={{ justifyContent: 'flex-start' }}>
+                <button
+                  type="button"
+                  className="btn bad"
+                  disabled={deletingAllAds}
+                  onClick={() => clearAllItems(
+                    db.adReq,
+                    (request) => deleteAdRequest(request.id),
+                    'ad requests',
+                    setDeletingAllAds,
+                    setAdDeleteError,
+                    `Permanently delete all ${db.adReq.length} ad requests, including items hidden by search? This cannot be undone.`
+                  )}
+                >
+                  {deletingAllAds ? 'Deleting all…' : 'Clear all'}
+                </button>
+              </div>
+              {adDeleteError && <p className="err" role="alert">{adDeleteError}</p>}
+              {!adSearch.filteredItems.length && (
+                <Empty>No matching ad requests. Use Clear search to show every request.</Empty>
+              )}
+            </>
           ) : <Empty>No ad requests yet.</Empty>}
         </>
       )}
@@ -191,7 +336,14 @@ export function AdminDashboard({ db, refreshDb, toast }) {
       {tab === 'enq' && (
         <>
           <h2>User enquiries</h2>
-          <EnquiryList list={db.enq} db={db} empty="No user enquiries yet." />
+          <EnquiryList
+            list={db.enq}
+            db={db}
+            empty="No user enquiries yet."
+            canDelete
+            refreshDb={refreshDb}
+            toast={toast}
+          />
         </>
       )}
     </Shell>

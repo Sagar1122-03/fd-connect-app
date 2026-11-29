@@ -7,6 +7,24 @@ function throwOnError(result) {
   return result.data;
 }
 
+export async function deleteMany(items, deleteItem) {
+  let deleted = 0;
+  const failures = [];
+
+  for (const item of items) {
+    try {
+      await deleteItem(item);
+      deleted += 1;
+    } catch (error) {
+      failures.push(
+        error && typeof error.message === 'string' ? error.message : String(error)
+      );
+    }
+  }
+
+  return { deleted, failures };
+}
+
 async function throwFunctionError(error) {
   const response = error.context;
   if (response instanceof Response) {
@@ -142,7 +160,12 @@ export async function createPlan(bankId, plan) {
 
 export async function deletePlan(planId) {
   const client = requireSupabase();
-  throwOnError(await client.from('fd_plans').delete().eq('id', planId));
+  throwOnError(await client.from('fd_plans').delete().eq('id', planId).select('id').single());
+}
+
+export async function deleteAdRequest(requestId) {
+  const client = requireSupabase();
+  throwOnError(await client.from('ad_requests').delete().eq('id', requestId).select('id').single());
 }
 
 export async function setPlanStatus(planId, status) {

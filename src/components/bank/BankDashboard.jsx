@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { createAdRequest, createPlan, deletePlan } from '../../lib/data';
+import { createAdRequest, createPlan, deleteAdRequest, deleteMany, deletePlan } from '../../lib/data';
 import { inr } from '../../utils/formatters';
 import { Empty } from '../common/Empty';
 import { Field } from '../common/Field';
+import { ListSearch, useListSearch } from '../common/ListSearch';
 import { Shell } from '../common/Shell';
 import { StatusTag } from '../common/StatusTag';
 import { EnquiryList } from '../user/EnquiryList';
@@ -14,8 +15,58 @@ export function BankDashboard({ db, refreshDb, sess, toast }) {
   const approvedPlans = plans.filter((plan) => plan.status === 'approved');
   const enquiries = db.enq.filter((enquiry) => enquiry.bankId === sess.bankId);
   const requests = db.adReq.filter((request) => request.bankId === sess.bankId);
+  const planSearch = useListSearch(plans, (plan) => [
+    plan.name,
+    plan.rate,
+    plan.tenure,
+    plan.min,
+    plan.status,
+  ].join(' '));
+  const adSearch = useListSearch(requests, (request) => [
+    request.headline,
+    request.message,
+    request.budget,
+    request.days,
+    request.status,
+    request.date,
+    db.plans.find((plan) => plan.id === request.planId)?.name,
+  ].join(' '));
   const [p, setP] = useState({ name: '', rate: '', tenure: '', min: '' });
   const [a, setA] = useState({ planId: '', headline: '', budget: '', days: '', message: '' });
+  const [deletingAllPlans, setDeletingAllPlans] = useState(false);
+  const [deletingAllRequests, setDeletingAllRequests] = useState(false);
+  const [planDeleteError, setPlanDeleteError] = useState('');
+  const [requestDeleteError, setRequestDeleteError] = useState('');
+
+  const clearAllItems = async (items, deleteItem, label, setDeleting, setDeleteError, confirmation) => {
+    if (!window.confirm(confirmation)) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const result = await deleteMany(items, deleteItem);
+      let refreshError = '';
+      if (result.deleted) {
+        try {
+          await refreshDb();
+        } catch (error) {
+          refreshError = ` The list could not be refreshed: ${error.message}`;
+        }
+      }
+
+      if (result.failures.length || refreshError) {
+        const failureMessage = result.failures.length
+          ? ` ${result.failures.length} failed. First error: ${result.failures[0]}`
+          : '';
+        setDeleteError(`Deleted ${result.deleted} ${label}.${failureMessage}${refreshError}`);
+      } else {
+        toast(`${result.deleted} ${label} deleted`);
+      }
+    } catch (error) {
+      setDeleteError(`Could not delete ${label}: ${error.message}`);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const addPlan = async (event) => {
     event.preventDefault();
@@ -89,19 +140,53 @@ export function BankDashboard({ db, refreshDb, sess, toast }) {
 
           <h2>Your plans</h2>
           {plans.length ? (
-            <div className="grid">
-              {plans.map((plan) => (
-                <div className="card stack" key={plan.id}>
-                  <div className="row">
-                    <h3>{plan.name}</h3>
-                    <StatusTag s={plan.status} />
+            <>
+              <ListSearch
+                label="Search your FD plans"
+                placeholder="Plan name or status"
+                search={planSearch}
+              />
+              <div className="grid">
+                {planSearch.filteredItems.map((plan) => (
+                  <div className="card stack" key={plan.id}>
+                    <div className="row">
+                      <h3>{plan.name}</h3>
+                      <StatusTag s={plan.status} />
+                    </div>
+                    <div className="rate">{plan.rate}%</div>
+                    <div className="mut">{plan.tenure} months · from {inr(plan.min)}</div>
+                    <button
+                      className="btn bad"
+                      disabled={deletingAllPlans}
+                      onClick={() => removePlan(plan)}
+                    >
+                      Remove plan
+                    </button>
                   </div>
-                  <div className="rate">{plan.rate}%</div>
-                  <div className="mut">{plan.tenure} months · from {inr(plan.min)}</div>
-                  <button className="btn bad" onClick={() => removePlan(plan)}>Remove plan</button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <div className="row" style={{ justifyContent: 'flex-start' }}>
+                <button
+                  type="button"
+                  className="btn bad"
+                  disabled={deletingAllPlans}
+                  onClick={() => clearAllItems(
+                    plans,
+                    (plan) => deletePlan(plan.id),
+                    'FD plans',
+                    setDeletingAllPlans,
+                    setPlanDeleteError,
+                    `Permanently delete all ${plans.length} FD plans, including items hidden by search? Any ad requests linked to these plans will also be deleted. This cannot be undone.`
+                  )}
+                >
+                  {deletingAllPlans ? 'Deleting all…' : 'Clear all'}
+                </button>
+              </div>
+              {planDeleteError && <p className="err" role="alert">{planDeleteError}</p>}
+              {!planSearch.filteredItems.length && (
+                <Empty>No matching FD plans. Use Clear search to show every plan.</Empty>
+              )}
+            </>
           ) : <Empty>No plans yet. Submit your first FD plan above.</Empty>}
         </>
       )}
@@ -137,17 +222,45 @@ export function BankDashboard({ db, refreshDb, sess, toast }) {
 
           <h2>Your requests</h2>
           {requests.length ? (
-            <div className="stack">
-              {requests.map((request) => (
-                <div className="card row" key={request.id}>
-                  <div>
-                    <h3>{request.headline}</h3>
-                    <span className="mut">{inr(request.budget)} · {request.days} days · {request.date}</span>
+            <>
+              <ListSearch
+                label="Search your ad requests"
+                placeholder="Headline, plan or status"
+                search={adSearch}
+              />
+              <div className="stack">
+                {adSearch.filteredItems.map((request) => (
+                  <div className="card row" key={request.id}>
+                    <div>
+                      <h3>{request.headline}</h3>
+                      <span className="mut">{inr(request.budget)} · {request.days} days · {request.date}</span>
+                    </div>
+                    <StatusTag s={request.status} />
                   </div>
-                  <StatusTag s={request.status} />
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <div className="row" style={{ justifyContent: 'flex-start' }}>
+                <button
+                  type="button"
+                  className="btn bad"
+                  disabled={deletingAllRequests}
+                  onClick={() => clearAllItems(
+                    requests,
+                    (request) => deleteAdRequest(request.id),
+                    'ad requests',
+                    setDeletingAllRequests,
+                    setRequestDeleteError,
+                    `Permanently delete all ${requests.length} ad requests for this bank, including items hidden by search? This cannot be undone.`
+                  )}
+                >
+                  {deletingAllRequests ? 'Deleting all…' : 'Clear all'}
+                </button>
+              </div>
+              {requestDeleteError && <p className="err" role="alert">{requestDeleteError}</p>}
+              {!adSearch.filteredItems.length && (
+                <Empty>No matching ad requests. Use Clear search to show every request.</Empty>
+              )}
+            </>
           ) : <Empty>No ad requests sent.</Empty>}
         </>
       )}
