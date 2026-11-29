@@ -52,7 +52,7 @@ export async function getSessionContext(user) {
   const session = {
     role: profile.role,
     userId: user.id,
-    name: profile.full_name || user.user_metadata?.full_name || user.email,
+    name: user.user_metadata?.full_name || profile.full_name || user.email,
     email: user.email,
   };
   if (profile.role === 'bank') {
@@ -62,6 +62,13 @@ export async function getSessionContext(user) {
     session.bankId = bank.id;
   }
   return session;
+}
+
+export async function updateProfileName(fullName) {
+  const { error } = await requireSupabase().auth.updateUser({
+    data: { full_name: fullName.trim() },
+  });
+  if (error) throw error;
 }
 
 export async function loadDb(role) {

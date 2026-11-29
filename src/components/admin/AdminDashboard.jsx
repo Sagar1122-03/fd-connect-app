@@ -1,20 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { deleteAdRequest, deleteBank, deleteMany, deletePlan, registerBank, setAdStatus, setPlanStatus } from '../../lib/data';
 import { inr } from '../../utils/formatters';
 import { Empty } from '../common/Empty';
 import { Field } from '../common/Field';
 import { ListSearch, useListSearch } from '../common/ListSearch';
+import { Profile } from '../common/Profile';
 import { Shell } from '../common/Shell';
 import { StatusTag } from '../common/StatusTag';
 import { EnquiryList } from '../user/EnquiryList';
 
-export function AdminDashboard({ db, refreshDb, toast }) {
+export function AdminDashboard({ db, refreshDb, sess, onProfileNameChange, toast }) {
   const [tab, setTab] = useState('banks');
   const [b, setB] = useState({ name: '', code: '', email: '', pass: '' });
   const [busy, setBusy] = useState(false);
+  const [selectedPlanIds, setSelectedPlanIds] = useState([]);
   const [deletingAllBanks, setDeletingAllBanks] = useState(false);
   const [deletingAllAds, setDeletingAllAds] = useState(false);
-  const [deletingAllPlans, setDeletingAllPlans] = useState(false);
+  const [deletingPlans, setDeletingPlans] = useState(false);
   const [bankDeleteError, setBankDeleteError] = useState('');
   const [adDeleteError, setAdDeleteError] = useState('');
   const [planDeleteError, setPlanDeleteError] = useState('');
@@ -36,6 +38,18 @@ export function AdminDashboard({ db, refreshDb, toast }) {
     db.banks.find((bank) => bank.id === request.bankId)?.name,
     db.plans.find((plan) => plan.id === request.planId)?.name,
   ].join(' '));
+  const visiblePlanIds = planSearch.filteredItems.map((plan) => plan.id);
+  const selectedPlans = db.plans.filter((plan) => selectedPlanIds.includes(plan.id));
+  const allVisiblePlansSelected = visiblePlanIds.length > 0
+    && visiblePlanIds.every((id) => selectedPlanIds.includes(id));
+
+  useEffect(() => {
+    const planIds = new Set(db.plans.map((plan) => plan.id));
+    setSelectedPlanIds((selected) => {
+      const current = selected.filter((id) => planIds.has(id));
+      return current.length === selected.length ? selected : current;
+    });
+  }, [db.plans]);
 
   const clearAllItems = async (items, deleteItem, label, setDeleting, setDeleteError, confirmation) => {
     if (!window.confirm(confirmation)) return;
@@ -123,6 +137,7 @@ export function AdminDashboard({ db, refreshDb, toast }) {
         ['plans', `FD plan requests${pendingPlans ? ` (${pendingPlans})` : ''}`],
         ['ads', `Ad requests${pending ? ` (${pending})` : ''}`],
         ['enq', `User enquiries (${db.enq.length})`],
+        ['profile', 'My Profile'],
       ]}
       tab={tab}
       setTab={setTab}
@@ -219,13 +234,58 @@ export function AdminDashboard({ db, refreshDb, toast }) {
                 placeholder="Plan, bank or status"
                 search={planSearch}
               />
+              <div className="row" style={{ justifyContent: 'flex-start' }}>
+                <label className="consent">
+                  <input
+                    type="checkbox"
+                    checked={allVisiblePlansSelected}
+                    disabled={!visiblePlanIds.length || deletingPlans}
+                    onChange={(event) => {
+                      setSelectedPlanIds((selected) => event.target.checked
+                        ? Array.from(new Set([...selected, ...visiblePlanIds]))
+                        : selected.filter((id) => !visiblePlanIds.includes(id)));
+                    }}
+                  />
+                  <span>Select visible plans</span>
+                </label>
+                <button
+                  type="button"
+                  className="btn bad"
+                  disabled={!selectedPlans.length || deletingPlans}
+                  onClick={() => clearAllItems(
+                    selectedPlans,
+                    (plan) => deletePlan(plan.id),
+                    `selected FD plan${selectedPlans.length === 1 ? '' : 's'}`,
+                    setDeletingPlans,
+                    setPlanDeleteError,
+                    `Permanently delete ${selectedPlans.length} selected FD plan${selectedPlans.length === 1 ? '' : 's'}, including any selected plans hidden by the current search? Linked ad requests will also be deleted. Enquiries will remain but lose their plan link. This cannot be undone.`
+                  )}
+                >
+                  {deletingPlans ? 'Deleting plans…' : `Delete selected (${selectedPlans.length})`}
+                </button>
+              </div>
               <div className="stack">
                 {planSearch.filteredItems.map((plan) => {
                   const bank = db.banks.find((item) => item.id === plan.bankId);
                   return (
                     <div className="card stack" key={plan.id}>
                       <div className="row">
-                        <h3>{plan.name}</h3>
+                        <div className="row" style={{ justifyContent: 'flex-start' }}>
+                          <label className="consent">
+                            <input
+                              type="checkbox"
+                              checked={selectedPlanIds.includes(plan.id)}
+                              disabled={deletingPlans}
+                              onChange={(event) => {
+                                setSelectedPlanIds((selected) => event.target.checked
+                                  ? [...selected, plan.id]
+                                  : selected.filter((id) => id !== plan.id));
+                              }}
+                            />
+                            <span>Select</span>
+                          </label>
+                          <h3>{plan.name}</h3>
+                        </div>
                         <StatusTag s={plan.status} />
                       </div>
                       <div className="mut">
@@ -233,10 +293,25 @@ export function AdminDashboard({ db, refreshDb, toast }) {
                       </div>
                       {plan.status === 'pending' && (
                         <div className="row" style={{ justifyContent: 'flex-start' }}>
-                          <button className="btn" disabled={deletingAllPlans} onClick={() => decidePlan(plan, 'approved')}>Approve</button>
-                          <button className="btn bad" disabled={deletingAllPlans} onClick={() => decidePlan(plan, 'rejected')}>Reject</button>
+                          <button className="btn" disabled={deletingPlans} onClick={() => decidePlan(plan, 'approved')}>Approve</button>
+                          <button className="btn bad" disabled={deletingPlans} onClick={() => decidePlan(plan, 'rejected')}>Reject</button>
                         </div>
                       )}
+                      <button
+                        type="button"
+                        className="btn bad"
+                        disabled={deletingPlans}
+                        onClick={() => clearAllItems(
+                          [plan],
+                          (selectedPlan) => deletePlan(selectedPlan.id),
+                          'FD plan',
+                          setDeletingPlans,
+                          setPlanDeleteError,
+                          `Permanently delete "${plan.name}" from ${bank ? bank.name : 'this bank'}? Linked ad requests will also be deleted. Enquiries will remain but lose their plan link. This cannot be undone.`
+                        )}
+                      >
+                        Delete plan
+                      </button>
                     </div>
                   );
                 })}
@@ -245,17 +320,17 @@ export function AdminDashboard({ db, refreshDb, toast }) {
                 <button
                   type="button"
                   className="btn bad"
-                  disabled={deletingAllPlans}
+                  disabled={deletingPlans}
                   onClick={() => clearAllItems(
                     db.plans,
                     (plan) => deletePlan(plan.id),
                     'FD plans',
-                    setDeletingAllPlans,
+                    setDeletingPlans,
                     setPlanDeleteError,
                     `Permanently delete all ${db.plans.length} FD plans, including items hidden by search? Any ad requests linked to these plans will also be deleted. Enquiries will remain but lose their plan link. This cannot be undone.`
                   )}
                 >
-                  {deletingAllPlans ? 'Deleting all…' : 'Clear all'}
+                  {deletingPlans ? 'Deleting plans…' : 'Clear all'}
                 </button>
               </div>
               {planDeleteError && <p className="err" role="alert">{planDeleteError}</p>}
@@ -345,6 +420,9 @@ export function AdminDashboard({ db, refreshDb, toast }) {
             toast={toast}
           />
         </>
+      )}
+      {tab === 'profile' && (
+        <Profile session={sess} onProfileNameChange={onProfileNameChange} />
       )}
     </Shell>
   );

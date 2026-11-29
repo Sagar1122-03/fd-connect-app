@@ -4,11 +4,12 @@ import { inr } from '../../utils/formatters';
 import { Empty } from '../common/Empty';
 import { Field } from '../common/Field';
 import { ListSearch, useListSearch } from '../common/ListSearch';
+import { Profile } from '../common/Profile';
 import { Shell } from '../common/Shell';
 import { StatusTag } from '../common/StatusTag';
 import { EnquiryList } from '../user/EnquiryList';
 
-export function BankDashboard({ db, refreshDb, sess, toast }) {
+export function BankDashboard({ db, refreshDb, sess, onProfileNameChange, toast }) {
   const bank = db.banks.find((item) => item.id === sess.bankId);
   const [tab, setTab] = useState('plans');
   const plans = db.plans.filter((plan) => plan.bankId === sess.bankId);
@@ -113,6 +114,7 @@ export function BankDashboard({ db, refreshDb, sess, toast }) {
         ['plans', 'My FD plans'],
         ['ads', 'Ad requests'],
         ['enq', `User enquiries (${enquiries.length})`],
+        ['profile', 'My Profile'],
       ]}
       tab={tab}
       setTab={setTab}
@@ -277,6 +279,9 @@ export function BankDashboard({ db, refreshDb, sess, toast }) {
             toast={toast}
           />
         </>
+      )}
+      {tab === 'profile' && (
+        <Profile session={sess} bank={bank} onProfileNameChange={onProfileNameChange} />
       )}
     </Shell>
   );

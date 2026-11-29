@@ -14,16 +14,23 @@ service-role key in a `VITE_*` variable or browser code.
    grant the bank-management function only the table permissions it needs, and
    add admin approval for bank-submitted FD plans and allow users or their
    bank to delete enquiries along with their uploaded document. The latest
-   migration grants banks and admins their allowed ad-request deletion
-   permissions, and admins permission to delete enquiries and identity
-   documents for the app's confirmed bulk-delete actions. FD plan deletion is
-   covered by the FD-plan workflow migration.
+   migrations grant banks and admins their allowed ad-request deletion
+   permissions, allow admins to delete enquiries and identity documents for
+   confirmed bulk-delete actions, and sync verified auth-email changes to the
+   profile record. Profile names are saved as user-owned Auth metadata.
+   FD plan deletion is covered by the FD-plan workflow migration.
    Existing plans remain approved; new plans stay hidden from users until
    approved.
-4. In Supabase Auth, enable email/password and Google providers. Configure the
-   Google OAuth credentials and add the local and deployed app URLs to the
-   allowed redirect URLs. Enquiries collect a contact number without SMS
-   verification.
+4. In Supabase Auth, enable email/password and Google providers. For Google,
+   configure the OAuth client ID and secret, add the Supabase callback URL
+   shown in the Google provider settings to Google Cloud's authorized redirect
+   URIs, and add the local and deployed app URLs to Supabase's allowed redirect
+   URLs. For local development, allow both `http://localhost:5173/**` and
+   `http://127.0.0.1:5173/**` if you use both hostnames. Google sign-in creates
+   or signs in a user without an email confirmation message. Configure email
+   SMTP delivery for external users, check Auth logs/rate limits when
+   confirmation messages are missing, and wait before retrying after a rate
+   limit error. Enquiries collect a contact number without SMS verification.
 5. Create the single admin identity through user signup, confirm its email, and
    promote it in the SQL Editor (replace the address):
 
