@@ -22,10 +22,6 @@ export default function App() {
     setDb(nextDb);
   }, []);
 
-  const updateSessionName = useCallback((name) => {
-    setSess((current) => current ? { ...current, name } : current);
-  }, []);
-
   const loadSession = useCallback(async (user, sequence) => {
     if (sequence !== authSequence.current) return;
     if (!user) {
@@ -192,7 +188,6 @@ export default function App() {
           db={db}
           refreshDb={() => refreshDb(sess.role)}
           sess={sess}
-          onProfileNameChange={updateSessionName}
           toast={toast}
         />
       ) : sess.role === 'bank' ? (
@@ -200,7 +195,6 @@ export default function App() {
           db={db}
           refreshDb={() => refreshDb(sess.role)}
           sess={sess}
-          onProfileNameChange={updateSessionName}
           toast={toast}
         />
       ) : (
@@ -208,7 +202,6 @@ export default function App() {
           db={db}
           refreshDb={() => refreshDb(sess.role)}
           sess={sess}
-          onProfileNameChange={updateSessionName}
           toast={toast}
         />
       )}

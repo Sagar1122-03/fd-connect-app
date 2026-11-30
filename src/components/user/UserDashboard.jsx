@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createEnquiry } from '../../lib/data';
 import { inr } from '../../utils/formatters';
+import { AdCreative } from '../common/AdCreative';
 import { Empty } from '../common/Empty';
 import { ListSearch, useListSearch } from '../common/ListSearch';
 import { Profile } from '../common/Profile';
@@ -8,7 +9,7 @@ import { Shell } from '../common/Shell';
 import { EnquiryForm } from './EnquiryForm';
 import { EnquiryList } from './EnquiryList';
 
-export function UserDashboard({ db, refreshDb, sess, onProfileNameChange, toast }) {
+export function UserDashboard({ db, refreshDb, sess, toast }) {
   const [tab, setTab] = useState('plans');
   const [pick, setPick] = useState(null);
   const plans = db.plans.filter((plan) => plan.status === 'approved');
@@ -142,6 +143,7 @@ export function UserDashboard({ db, refreshDb, sess, onProfileNameChange, toast 
                           <h3>{ad.headline}</h3>
                           <p>{ad.message}</p>
                         </div>
+                        <AdCreative creative={ad.creative} />
                         {plan && (
                           <div className="sponsored-ad__details">
                             <div>
@@ -262,7 +264,7 @@ export function UserDashboard({ db, refreshDb, sess, onProfileNameChange, toast 
             />
           </>
         ) : (
-          <Profile session={sess} onProfileNameChange={onProfileNameChange} />
+          <Profile session={sess} />
         )}
 
         {pick && (

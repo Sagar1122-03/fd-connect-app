@@ -94,29 +94,115 @@ button, input, select, textarea {
   letter-spacing: 0;
 }
 
-nav {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  padding: 8px 12px;
-  background: var(--surf);
-  border-bottom: 1px solid var(--line);
+.dashboard-layout {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  min-height: calc(100vh - 60px);
 }
 
-nav button {
-  white-space: nowrap;
-  border: 0;
-  background: none;
-  padding: 8px 14px;
-  border-radius: 8px;
-  cursor: pointer;
+.dashboard-sidebar {
+  position: sticky;
+  top: 60px;
+  align-self: start;
+  height: calc(100vh - 60px);
+  overflow-y: auto;
+  padding: 22px 14px;
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surf) 96%, var(--bg));
+}
+
+.dashboard-sidebar__label {
+  margin: 0 10px 12px;
   color: var(--mut);
-  font-weight: 600;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }
 
-nav button[aria-current="true"] {
-  background: var(--pri);
-  color: var(--pri-ink);
+.dashboard-sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dashboard-sidebar__nav button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+  font-weight: 650;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.dashboard-sidebar__nav button:not([aria-current="true"]):hover {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--pri) 6%, var(--surf));
+  color: var(--ink);
+}
+
+.dashboard-sidebar__nav button[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--pri) 20%, var(--line));
+  background: color-mix(in srgb, var(--pri) 10%, var(--surf));
+  color: var(--pri);
+}
+
+.dashboard-content {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 24px clamp(18px, 3vw, 42px) 48px;
+}
+
+@media (max-width: 760px) {
+  .dashboard-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-sidebar {
+    position: static;
+    height: auto;
+    overflow: visible;
+    padding: 10px 14px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .dashboard-sidebar__label {
+    margin-bottom: 6px;
+  }
+
+  .dashboard-sidebar__nav {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .dashboard-sidebar__nav button {
+    width: auto;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .dashboard-content {
+    padding: 20px 16px 40px;
+  }
+}
+
+@media (max-width: 420px) {
+  .dashboard-content {
+    padding: 16px 12px 32px;
+  }
 }
 
 main {
@@ -477,6 +563,94 @@ h3 {
 .stack {
   display: grid;
   gap: 10px;
+}
+
+.ad-payment-instructions {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pri) 5%, var(--surf));
+}
+
+.ad-payment-instructions h3,
+.ad-payment-instructions p {
+  margin: 0;
+}
+
+.ad-payment-qr {
+  display: block;
+  width: min(100%, 260px);
+  max-height: 300px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.ad-payment-amount {
+  margin: 0;
+}
+
+.ad-file-list {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--mut);
+  font-size: 0.84rem;
+}
+
+.ad-request-message {
+  margin: 8px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ad-proof-link {
+  display: inline-grid;
+  justify-items: start;
+  gap: 5px;
+  width: fit-content;
+  font-size: 0.88rem;
+}
+
+.ad-proof-link img {
+  display: block;
+  width: min(100%, 240px);
+  max-height: 220px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.ad-creative-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 12px;
+}
+
+.ad-creative-gallery__image,
+.ad-creative-gallery__video {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #111;
+  object-fit: contain;
+}
+
+.ad-payment-admin {
+  margin-bottom: 20px;
+}
+
+.ad-payment-admin > div:first-child p {
+  margin: 4px 0 0;
 }
 
 form.stack {
@@ -1626,30 +1800,26 @@ input, select, textarea {
     var(--bg);
 }
 
-.user-panel nav {
-  justify-content: center;
+.user-panel .dashboard-sidebar__nav {
   gap: 8px;
-  padding: 12px clamp(14px, 4vw, 36px);
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
-  background: color-mix(in srgb, var(--surf) 88%, transparent);
-  backdrop-filter: blur(14px);
+  padding: 0;
 }
 
-.user-panel nav button {
+.user-panel .dashboard-sidebar__nav button {
   min-height: 42px;
   padding: 8px 18px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 9px;
   transition: background 160ms ease, color 160ms ease, transform 160ms ease;
 }
 
-.user-panel nav button:not([aria-current="true"]):hover {
+.user-panel .dashboard-sidebar__nav button:not([aria-current="true"]):hover {
   background: color-mix(in srgb, var(--pri) 7%, var(--surf));
   color: var(--ink);
   transform: translateY(-1px);
 }
 
-.user-panel nav button[aria-current="true"] {
+.user-panel .dashboard-sidebar__nav button[aria-current="true"] {
   box-shadow: 0 6px 16px color-mix(in srgb, var(--pri) 22%, transparent);
 }
 
@@ -2185,12 +2355,12 @@ input, select, textarea {
 }
 
 @media (max-width: 640px) {
-  .user-panel nav {
+  .user-panel .dashboard-sidebar__nav {
     justify-content: flex-start;
     overflow-x: auto;
   }
 
-  .user-panel nav button {
+  .user-panel .dashboard-sidebar__nav button {
     flex: 0 0 auto;
   }
 
@@ -2319,7 +2489,7 @@ input, select, textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .user-panel nav button,
+  .user-panel .dashboard-sidebar__nav button,
   .user-plan-card,
   .user-plan-card__button {
     transition: none;

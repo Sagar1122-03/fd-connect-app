@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { createAdRequest, createPlan, deleteAdRequest, deleteMany, deletePlan } from '../../lib/data';
+import { useEffect, useState } from 'react';
+import { createAdRequest, createPlan, deleteAdRequest, deleteMany, deletePlan, getAdPaymentQrUrl } from '../../lib/data';
 import { inr } from '../../utils/formatters';
+import { AdCreative } from '../common/AdCreative';
 import { Empty } from '../common/Empty';
 import { Field } from '../common/Field';
 import { ListSearch, useListSearch } from '../common/ListSearch';
@@ -9,9 +10,16 @@ import { Shell } from '../common/Shell';
 import { StatusTag } from '../common/StatusTag';
 import { EnquiryList } from '../user/EnquiryList';
 
-export function BankDashboard({ db, refreshDb, sess, onProfileNameChange, toast }) {
+export function BankDashboard({ db, refreshDb, sess, toast }) {
   const bank = db.banks.find((item) => item.id === sess.bankId);
   const [tab, setTab] = useState('plans');
+  const [paymentQrUrl, setPaymentQrUrl] = useState(null);
+  const [paymentQrLoading, setPaymentQrLoading] = useState(true);
+  const [paymentQrError, setPaymentQrError] = useState('');
+  const [paymentProof, setPaymentProof] = useState(null);
+  const [mediaFiles, setMediaFiles] = useState([]);
+  const [submittingAd, setSubmittingAd] = useState(false);
+  const [adSubmitError, setAdSubmitError] = useState('');
   const plans = db.plans.filter((plan) => plan.bankId === sess.bankId);
   const approvedPlans = plans.filter((plan) => plan.status === 'approved');
   const enquiries = db.enq.filter((enquiry) => enquiry.bankId === sess.bankId);
@@ -38,6 +46,23 @@ export function BankDashboard({ db, refreshDb, sess, onProfileNameChange, toast 
   const [deletingAllRequests, setDeletingAllRequests] = useState(false);
   const [planDeleteError, setPlanDeleteError] = useState('');
   const [requestDeleteError, setRequestDeleteError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    getAdPaymentQrUrl()
+      .then((url) => {
+        if (active) setPaymentQrUrl(url);
+      })
+      .catch((error) => {
+        if (active) setPaymentQrError(`Could not load the admin payment QR: ${error.message}`);
+      })
+      .finally(() => {
+        if (active) setPaymentQrLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const clearAllItems = async (items, deleteItem, label, setDeleting, setDeleteError, confirmation) => {
     if (!window.confirm(confirmation)) return;
@@ -83,13 +108,36 @@ export function BankDashboard({ db, refreshDb, sess, onProfileNameChange, toast 
 
   const sendAd = async (event) => {
     event.preventDefault();
+    const form = event.currentTarget;
+    setAdSubmitError('');
+    if (!paymentQrUrl) {
+      setAdSubmitError('The admin has not configured a payment QR yet. Please contact the admin.');
+      return;
+    }
+    if (!paymentProof) {
+      setAdSubmitError('Upload a screenshot of the successful payment before sending this request.');
+      return;
+    }
+    setSubmittingAd(true);
     try {
-      await createAdRequest(sess.bankId, a);
-      setA({ planId: '', headline: '', budget: '', days: '', message: '' });
+      await createAdRequest(sess.bankId, { ...a, paymentProof, mediaFiles });
+    } catch (error) {
+      setAdSubmitError(`Could not send ad request: ${error.message}`);
+      setSubmittingAd(false);
+      return;
+    }
+
+    setA({ planId: '', headline: '', budget: '', days: '', message: '' });
+    setPaymentProof(null);
+    setMediaFiles([]);
+    form.reset();
+    try {
       await refreshDb();
       toast('Ad request sent to admin');
     } catch (error) {
-      toast(`Could not send ad request: ${error.message}`);
+      setAdSubmitError(`Your ad request was sent, but the request list could not be refreshed: ${error.message}`);
+    } finally {
+      setSubmittingAd(false);
     }
   };
 
@@ -198,6 +246,19 @@ export function BankDashboard({ db, refreshDb, sess, onProfileNameChange, toast 
           <h2>Request an advertisement</h2>
           {approvedPlans.length ? (
             <form className="card stack" onSubmit={sendAd}>
+              <section className="ad-payment-instructions" aria-labelledby="ad-payment-title">
+                <h3 id="ad-payment-title">1. Pay the advertisement fee</h3>
+                <p>Scan the admin's payment QR, complete payment, then upload a screenshot of the successful transaction below.</p>
+                {paymentQrLoading ? (
+                  <p className="mut" role="status">Loading payment QR…</p>
+                ) : paymentQrUrl ? (
+                  <img className="ad-payment-qr" src={paymentQrUrl} alt="Admin payment QR code" />
+                ) : (
+                  <p className="err" role="alert">
+                    {paymentQrError || 'The admin has not uploaded a payment QR yet. Contact the admin before creating an ad request.'}
+                  </p>
+                )}
+              </section>
               <Field label="Plan to advertise">
                 <select required value={a.planId} onChange={(event) => setA({ ...a, planId: event.target.value })}>
                   <option value="">Choose a plan</option>
@@ -215,12 +276,43 @@ export function BankDashboard({ db, refreshDb, sess, onProfileNameChange, toast 
                   <input required type="number" min="1" step="1" value={a.days} onChange={(event) => setA({ ...a, days: event.target.value })} />
                 </Field>
               </div>
+              <p className="mut ad-payment-amount">
+                Pay the advertisement budget of <strong>₹{a.budget ? Number(a.budget).toLocaleString('en-IN') : '—'}</strong> using the QR above.
+              </p>
               <Field label="Ad text">
                 <textarea required rows="3" value={a.message} onChange={(event) => setA({ ...a, message: event.target.value })} />
               </Field>
-              <button className="btn">Send request to admin</button>
+              <Field label="Ad images or videos (optional, up to 5 files)">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                  multiple
+                  onChange={(event) => setMediaFiles(Array.from(event.target.files || []))}
+                />
+                <small className="mut">JPG, PNG, WebP, MP4, or WebM. Maximum 25 MB per file.</small>
+                {mediaFiles.length > 0 && (
+                  <ul className="ad-file-list">
+                    {mediaFiles.map((file) => <li key={`${file.name}-${file.lastModified}`}>{file.name}</li>)}
+                  </ul>
+                )}
+              </Field>
+              <Field label="Payment success screenshot">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  required
+                  onChange={(event) => setPaymentProof(event.target.files?.[0] || null)}
+                />
+                <small className="mut">JPG, PNG, or WebP. Maximum 8 MB.</small>
+              </Field>
+              {adSubmitError && <p className="err" role="alert">{adSubmitError}</p>}
+              <button className="btn" disabled={submittingAd || paymentQrLoading || !paymentQrUrl}>
+                {submittingAd ? 'Uploading and sending…' : '2. Send payment proof and request'}
+              </button>
             </form>
-          ) : <Empty>Only approved FD plans can be advertised.</Empty>}
+          ) : (
+            <Empty>Only approved FD plans can be advertised. Submit an FD plan and wait for admin approval first.</Empty>
+          )}
 
           <h2>Your requests</h2>
           {requests.length ? (
@@ -236,6 +328,16 @@ export function BankDashboard({ db, refreshDb, sess, onProfileNameChange, toast 
                     <div>
                       <h3>{request.headline}</h3>
                       <span className="mut">{inr(request.budget)} · {request.days} days · {request.date}</span>
+                      <p className="ad-request-message">{request.message}</p>
+                      {request.paymentProofUrl ? (
+                        <a className="ad-proof-link" href={request.paymentProofUrl} target="_blank" rel="noreferrer">
+                          <img src={request.paymentProofUrl} alt="Uploaded payment proof" loading="lazy" />
+                          View payment screenshot
+                        </a>
+                      ) : (
+                        <p className="mut">No payment screenshot available.</p>
+                      )}
+                      <AdCreative creative={request.creative} />
                     </div>
                     <StatusTag s={request.status} />
                   </div>
@@ -281,7 +383,7 @@ export function BankDashboard({ db, refreshDb, sess, onProfileNameChange, toast 
         </>
       )}
       {tab === 'profile' && (
-        <Profile session={sess} bank={bank} onProfileNameChange={onProfileNameChange} />
+        <Profile session={sess} bank={bank} />
       )}
     </Shell>
   );

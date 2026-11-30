@@ -17,7 +17,12 @@ service-role key in a `VITE_*` variable or browser code.
    migrations grant banks and admins their allowed ad-request deletion
    permissions, allow admins to delete enquiries and identity documents for
    confirmed bulk-delete actions, and sync verified auth-email changes to the
-   profile record. Profile names are saved as user-owned Auth metadata.
+   profile record. Advertisement requests require a bank-uploaded payment
+   screenshot, support private image/video creatives, and prevent admin
+   approval without a stored payment proof. Profile names are saved as
+   user-owned Auth metadata.
+   The latest ad-storage migration qualifies storage object names in RLS
+   subqueries so they are not confused with bank names.
    FD plan deletion is covered by the FD-plan workflow migration.
    Existing plans remain approved; new plans stay hidden from users until
    approved.
@@ -52,3 +57,7 @@ service-role key in a `VITE_*` variable or browser code.
    the exact deployed frontend origin.
 7. Restart the frontend and sign in. The admin can now create bank logins;
    bank users cannot self-register.
+8. In the admin dashboard, open **Ad requests** and upload the payment QR image.
+   Banks will see it when they create an ad request and must attach a payment
+   screenshot before submitting. Admins can review the proof and creative
+   media; only requests with a stored payment screenshot can be approved.

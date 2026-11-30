@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { deleteAdRequest, deleteBank, deleteMany, deletePlan, registerBank, setAdStatus, setPlanStatus } from '../../lib/data';
+import { deleteAdRequest, deleteBank, deleteMany, deletePlan, getAdPaymentQrUrl, registerBank, setAdStatus, setPlanStatus, uploadAdPaymentQr } from '../../lib/data';
 import { inr } from '../../utils/formatters';
+import { AdCreative } from '../common/AdCreative';
 import { Empty } from '../common/Empty';
 import { Field } from '../common/Field';
 import { ListSearch, useListSearch } from '../common/ListSearch';
@@ -9,8 +10,12 @@ import { Shell } from '../common/Shell';
 import { StatusTag } from '../common/StatusTag';
 import { EnquiryList } from '../user/EnquiryList';
 
-export function AdminDashboard({ db, refreshDb, sess, onProfileNameChange, toast }) {
+export function AdminDashboard({ db, refreshDb, sess, toast }) {
   const [tab, setTab] = useState('banks');
+  const [paymentQrUrl, setPaymentQrUrl] = useState(null);
+  const [paymentQrFile, setPaymentQrFile] = useState(null);
+  const [paymentQrBusy, setPaymentQrBusy] = useState(false);
+  const [paymentQrError, setPaymentQrError] = useState('');
   const [b, setB] = useState({ name: '', code: '', email: '', pass: '' });
   const [busy, setBusy] = useState(false);
   const [selectedPlanIds, setSelectedPlanIds] = useState([]);
@@ -50,6 +55,20 @@ export function AdminDashboard({ db, refreshDb, sess, onProfileNameChange, toast
       return current.length === selected.length ? selected : current;
     });
   }, [db.plans]);
+
+  useEffect(() => {
+    let active = true;
+    getAdPaymentQrUrl()
+      .then((url) => {
+        if (active) setPaymentQrUrl(url);
+      })
+      .catch((error) => {
+        if (active) setPaymentQrError(`Could not load the payment QR: ${error.message}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const clearAllItems = async (items, deleteItem, label, setDeleting, setDeleteError, confirmation) => {
     if (!window.confirm(confirmation)) return;
@@ -108,12 +127,40 @@ export function AdminDashboard({ db, refreshDb, sess, onProfileNameChange, toast
   };
 
   const decide = async (request, status) => {
+    if (status === 'approved' && !request.paymentProofUrl) {
+      toast('This request has no payment screenshot. It cannot be approved.');
+      return;
+    }
     try {
       await setAdStatus(request.id, status);
       await refreshDb();
       toast(status === 'approved' ? 'Ad is now live for users' : 'Ad request rejected');
     } catch (error) {
       toast(`Could not update ad request: ${error.message}`);
+    }
+  };
+
+  const savePaymentQr = async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!paymentQrFile) {
+      setPaymentQrError('Choose a payment QR image to upload.');
+      return;
+    }
+    setPaymentQrBusy(true);
+    setPaymentQrError('');
+    try {
+      await uploadAdPaymentQr(paymentQrFile);
+      const url = await getAdPaymentQrUrl();
+      if (!url) throw new Error('The uploaded QR image could not be found.');
+      setPaymentQrUrl(url);
+      setPaymentQrFile(null);
+      form.reset();
+      toast('Advertisement payment QR updated');
+    } catch (error) {
+      setPaymentQrError(`Could not update the payment QR: ${error.message}`);
+    } finally {
+      setPaymentQrBusy(false);
     }
   };
 
@@ -345,6 +392,29 @@ export function AdminDashboard({ db, refreshDb, sess, onProfileNameChange, toast
       {tab === 'ads' && (
         <>
           <h2>Ad requests from banks</h2>
+          <section className="card stack ad-payment-admin">
+            <div>
+              <h3>Advertisement payment QR</h3>
+              <p className="mut">Banks must scan this QR and submit their successful payment screenshot before you can approve an ad request.</p>
+            </div>
+            {paymentQrUrl && (
+              <img className="ad-payment-qr" src={paymentQrUrl} alt="Current advertisement payment QR" />
+            )}
+            <form className="stack" onSubmit={savePaymentQr}>
+              <Field label="Upload or replace payment QR (JPG, PNG, or WebP; maximum 5 MB)">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  required
+                  onChange={(event) => setPaymentQrFile(event.target.files?.[0] || null)}
+                />
+              </Field>
+              {paymentQrError && <p className="err" role="alert">{paymentQrError}</p>}
+              <button className="btn" disabled={paymentQrBusy}>
+                {paymentQrBusy ? 'Uploading…' : paymentQrUrl ? 'Replace payment QR' : 'Save payment QR'}
+              </button>
+            </form>
+          </section>
           {db.adReq.length ? (
             <>
               <ListSearch
@@ -366,10 +436,23 @@ export function AdminDashboard({ db, refreshDb, sess, onProfileNameChange, toast
                         {bank ? bank.name : 'Bank'} · {plan ? plan.name : 'Plan'} · {inr(request.budget)} ·{' '}
                         {request.days} days · {request.date}
                       </div>
-                      <div>{request.message}</div>
+                      <p className="ad-request-message">{request.message}</p>
+                      {request.paymentProofUrl ? (
+                        <a className="ad-proof-link" href={request.paymentProofUrl} target="_blank" rel="noreferrer">
+                          <img src={request.paymentProofUrl} alt="Uploaded payment proof" loading="lazy" />
+                          Review payment screenshot
+                        </a>
+                      ) : (
+                        <p className="err" role="alert">Payment screenshot is missing. This request cannot be approved.</p>
+                      )}
+                      <AdCreative creative={request.creative} />
                       {request.status === 'pending' && (
                         <div className="row" style={{ justifyContent: 'flex-start' }}>
-                          <button className="btn" disabled={deletingAllAds} onClick={() => decide(request, 'approved')}>
+                          <button
+                            className="btn"
+                            disabled={deletingAllAds || !request.paymentProofUrl}
+                            onClick={() => decide(request, 'approved')}
+                          >
                             Approve and publish
                           </button>
                           <button className="btn bad" disabled={deletingAllAds} onClick={() => decide(request, 'rejected')}>Reject</button>
@@ -422,7 +505,7 @@ export function AdminDashboard({ db, refreshDb, sess, onProfileNameChange, toast
         </>
       )}
       {tab === 'profile' && (
-        <Profile session={sess} onProfileNameChange={onProfileNameChange} />
+        <Profile session={sess} />
       )}
     </Shell>
   );
