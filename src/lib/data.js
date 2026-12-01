@@ -7,6 +7,18 @@ function throwOnError(result) {
   return result.data;
 }
 
+async function getSignedUrlOrNull(client, bucket, path) {
+  const { data, error } = await client.storage.from(bucket).createSignedUrl(path, 3600);
+  if (error) {
+    if (error.message?.toLowerCase().includes('object not found')) {
+      console.warn(`Storage object is missing from "${bucket}": ${path}`);
+      return null;
+    }
+    throw error;
+  }
+  return data.signedUrl;
+}
+
 export async function deleteMany(items, deleteItem) {
   let deleted = 0;
   const failures = [];
@@ -89,21 +101,18 @@ export async function loadDb(role) {
   }
 
   const adRequests = await Promise.all(ads.map(async (ad) => {
-    const creative = await Promise.all((adMediaByRequest.get(ad.id) || []).map(async (media) => {
-      const result = await client.storage.from('ad-creatives').createSignedUrl(media.storage_path, 3600);
-      if (result.error) throw result.error;
+    const creative = (await Promise.all((adMediaByRequest.get(ad.id) || []).map(async (media) => {
+      const url = await getSignedUrlOrNull(client, 'ad-creatives', media.storage_path);
       return {
         id: media.id,
         type: media.media_type,
         contentType: media.content_type,
-        url: result.data.signedUrl,
+        url,
       };
-    }));
+    })));
     let paymentProofUrl = null;
     if (ad.payment_proof_path && role !== 'user') {
-      const result = await client.storage.from('ad-payment-proofs').createSignedUrl(ad.payment_proof_path, 3600);
-      if (result.error) throw result.error;
-      paymentProofUrl = result.data.signedUrl;
+      paymentProofUrl = await getSignedUrlOrNull(client, 'ad-payment-proofs', ad.payment_proof_path);
     }
 
     return {
