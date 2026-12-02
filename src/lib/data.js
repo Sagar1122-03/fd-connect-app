@@ -22,6 +22,7 @@ async function getSignedUrlOrNull(client, bucket, path) {
 export async function deleteMany(items, deleteItem) {
   let deleted = 0;
   const failures = [];
+  const failedItems = [];
 
   for (const item of items) {
     try {
@@ -31,10 +32,11 @@ export async function deleteMany(items, deleteItem) {
       failures.push(
         error && typeof error.message === 'string' ? error.message : String(error)
       );
+      failedItems.push(item);
     }
   }
 
-  return { deleted, failures };
+  return { deleted, failures, failedItems };
 }
 
 async function throwFunctionError(error) {
@@ -390,17 +392,7 @@ export async function setAdStatus(requestId, status) {
 export async function createEnquiry(enquiry, userId) {
   const client = requireSupabase();
   const id = crypto.randomUUID();
-  const file = enquiry.file;
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const path = `${userId}/${id}/${safeName}`;
-
-  const upload = await client.storage.from('aadhaar-cards').upload(path, file, {
-    upsert: false,
-    contentType: file.type,
-  });
-  if (upload.error) throw upload.error;
-
-  const insert = await client.from('enquiries').insert({
+  const result = await client.from('enquiries').insert({
     id,
     plan_id: enquiry.planId,
     bank_id: enquiry.bankId,
@@ -408,21 +400,17 @@ export async function createEnquiry(enquiry, userId) {
     full_name: enquiry.name.trim(),
     phone: `+91${enquiry.phone}`,
     amount: Number(enquiry.amount),
-    aadhaar_path: path,
   });
-  if (insert.error) {
-    const cleanup = await client.storage.from('aadhaar-cards').remove([path]);
-    if (cleanup.error) {
-      throw new Error(`${insert.error.message}; uploaded document cleanup failed: ${cleanup.error.message}`);
-    }
-    throw insert.error;
-  }
+  if (result.error) throw result.error;
 }
 
 export async function deleteEnquiry(enquiry) {
   const client = requireSupabase();
-  const storageResult = await client.storage.from('aadhaar-cards').remove([enquiry.aadhaarPath]);
-  if (storageResult.error) throw storageResult.error;
+  const hasIdentityDocument = Boolean(enquiry.aadhaarPath);
+  if (hasIdentityDocument) {
+    const storageResult = await client.storage.from('aadhaar-cards').remove([enquiry.aadhaarPath]);
+    if (storageResult.error) throw storageResult.error;
+  }
 
   const deleteResult = await client
     .from('enquiries')
@@ -431,7 +419,10 @@ export async function deleteEnquiry(enquiry) {
     .select('id')
     .single();
   if (deleteResult.error) {
-    throw new Error(`Identity document was removed, but the enquiry could not be deleted: ${deleteResult.error.message}`);
+    if (hasIdentityDocument) {
+      throw new Error(`Identity document was removed, but the enquiry could not be deleted: ${deleteResult.error.message}`);
+    }
+    throw deleteResult.error;
   }
 }
 

@@ -123,7 +123,9 @@ Deno.serve(async (request: Request) => {
       .select('aadhaar_path')
       .eq('bank_id', bankId);
     if (enquiriesError) return respond(500, { error: enquiriesError.message });
-    const paths = enquiries.map((enquiry) => enquiry.aadhaar_path);
+    const paths = enquiries
+      .map((enquiry) => enquiry.aadhaar_path)
+      .filter((path): path is string => Boolean(path));
     if (paths.length) {
       const { error: storageError } = await adminClient.storage.from('aadhaar-cards').remove(paths);
       if (storageError) return respond(500, { error: `Could not remove identity documents: ${storageError.message}` });

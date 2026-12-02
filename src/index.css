@@ -708,6 +708,20 @@ input, select, textarea {
   margin-top: 5px;
 }
 
+.enquiry-select {
+  display: flex;
+  width: auto;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.enquiry-select input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--pri);
+}
+
 .two {
   display: grid;
   gap: 10px;

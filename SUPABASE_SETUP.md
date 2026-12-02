@@ -10,7 +10,8 @@ service-role key in a `VITE_*` variable or browser code.
    that project's values. Restart Vite after changing environment variables.
 3. Apply every SQL file in `supabase/migrations/` in filename order in the
    Supabase SQL Editor. These migrations create the tables and row-level
-   security policies, configure the private `aadhaar-cards` storage bucket,
+   security policies, configure the private `aadhaar-cards` storage bucket for
+   historical identity documents,
    grant the bank-management function only the table permissions it needs, and
    add admin approval for bank-submitted FD plans and allow users or their
    bank to delete enquiries along with their uploaded document. The latest
@@ -25,7 +26,8 @@ service-role key in a `VITE_*` variable or browser code.
    subqueries so they are not confused with bank names.
    FD plan deletion is covered by the FD-plan workflow migration.
    Existing plans remain approved; new plans stay hidden from users until
-   approved.
+   approved. New enquiries do not require or upload an Aadhaar document;
+   older enquiries can retain and display previously uploaded documents.
 4. In Supabase Auth, enable email/password and Google providers. For Google,
    configure the OAuth client ID and secret, add the Supabase callback URL
    shown in the Google provider settings to Google Cloud's authorized redirect
